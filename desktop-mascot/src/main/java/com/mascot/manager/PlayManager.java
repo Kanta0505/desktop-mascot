@@ -47,7 +47,15 @@ public class PlayManager {
 	    reactions.put(
 	            "音楽を聴く",
 	            new PlayResult(
-	                    "どんな曲ですか？",
+	                    "どんな曲を聴きますか？",
+	                    MascotState.TALKING
+	            )
+	    );
+	    
+	    reactions.put(
+	            "動画を見る(Youtube)",
+	            new PlayResult(
+	                    "どんな動画を見ますか？",
 	                    MascotState.TALKING
 	            )
 	    );

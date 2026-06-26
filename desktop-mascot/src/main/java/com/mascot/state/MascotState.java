@@ -6,6 +6,8 @@ public enum MascotState {
 	HAPPY,
 	SLEEPING,
 	INPUTTING,
-	THINKING
+	THINKING,
+	SAD,
+	SEARCHING
 	
 }

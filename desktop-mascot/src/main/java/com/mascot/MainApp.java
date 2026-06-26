@@ -11,10 +11,14 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
+import java.util.Random;
+
 import com.mascot.controller.MascotController;
 import com.mascot.manager.ConversationManager;
+import com.mascot.manager.JankenManager;
 import com.mascot.manager.MovementManager;
 import com.mascot.manager.PlayManager;
+import com.mascot.manager.RandomActionManager;
 import com.mascot.manager.SpeechManager;
 import com.mascot.state.MascotState;
 import com.mascot.state.MascotStateMachine;
@@ -29,7 +33,13 @@ public class MainApp extends Application {
     private final MovementManager movementManager = new MovementManager();
     private final ConversationManager conversationManager = new ConversationManager();
     private final PlayManager playManager = new PlayManager();
-
+    private final JankenManager jankenManager = new JankenManager();
+    private final RandomActionManager randomActionManager = new RandomActionManager();
+    private final Random random = new Random();
+    
+    private static final int RANDOM_ACTION_MIN = 30;
+    private static final int RANDOM_ACTION_MAX = 60;
+    
     @Override
     public void start(Stage stage) {
 
@@ -39,10 +49,12 @@ public class MainApp extends Application {
 
         MascotController controller =
                 new MascotController(fsm, speechManager, 
-                		mascotView, stage, conversationManager, playManager);
+                		mascotView, stage, conversationManager, 
+                		playManager, jankenManager, randomActionManager);
 
         ImageView imageView = mascotView.getImageView();
         Pane root = mascotView.getRoot();
+        controller.initVideoInputHandler();
 
         // =========================
         // Movement（全部委譲）
@@ -51,6 +63,10 @@ public class MainApp extends Application {
         movementManager.enableDrag();
 
         fsm.changeState(MascotState.NORMAL);
+        
+        speechManager.chat(
+        		mascotView.getSpeechLabel(), 
+        		speechManager.getStartMessage());
 
         // =========================
         // 自動発話
@@ -70,6 +86,11 @@ public class MainApp extends Application {
 
             speechTimeline.setCycleCount(Timeline.INDEFINITE);
             speechTimeline.play();
+            
+        // =========================
+        // ランダム行動
+        // =========================
+        scheduleRandomAction(controller, fsm);
 
         // =========================
         // スリープタイマー
@@ -77,7 +98,7 @@ public class MainApp extends Application {
         	Timeline sleepTimeline = 
         			new Timeline(
         					new KeyFrame(
-        							Duration.seconds(30),
+        							Duration.seconds(90),
         							e -> {
         								if(fsm.getState() == MascotState.NORMAL) {
         									fsm.changeState(MascotState.SLEEPING);
@@ -168,5 +189,38 @@ public class MainApp extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+    
+    private void scheduleRandomAction(
+    		MascotController controller,
+    		MascotStateMachine fsm) {
+    	
+    	// ランダムアクションの時間
+    	int seconds =
+    	        random.nextInt(RANDOM_ACTION_MAX - RANDOM_ACTION_MIN + 1)
+    	        + RANDOM_ACTION_MIN;
+    	
+    	// デバッグ用秒数表示
+    	System.out.println(
+    	        "次のランダム行動まで "
+    	        + seconds
+    	        + " 秒");
+    	
+        Timeline timeline =
+                new Timeline(
+                        new KeyFrame(
+                                Duration.seconds(seconds),
+                                event -> {
+
+                                    if (fsm.getState() == MascotState.NORMAL) {
+                                        controller.randomAction();
+                                    }
+
+                                    // 次回のタイマーを作る
+                                    scheduleRandomAction(controller, fsm);
+                                }));
+
+        timeline.setCycleCount(1);
+        timeline.play();
     }
 }

@@ -1,12 +1,19 @@
 package com.mascot.controller;
 
+import java.awt.Desktop;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import com.mascot.manager.ConversationManager;
+import com.mascot.manager.JankenManager;
 import com.mascot.manager.PlayManager;
+import com.mascot.manager.RandomActionManager;
 import com.mascot.manager.SpeechManager;
 import com.mascot.model.ConversationResult;
 import com.mascot.model.PlayResult;
+import com.mascot.model.RandomAction;
 import com.mascot.state.MascotState;
 import com.mascot.state.MascotStateMachine;
 import com.mascot.view.MascotView;
@@ -14,6 +21,7 @@ import com.mascot.view.MascotView;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.scene.control.ChoiceDialog;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.Stage;
 import javafx.util.Duration;
@@ -26,19 +34,25 @@ public class MascotController {
     private final Stage stage;
     private final ConversationManager conversationManager;
     private final PlayManager playManager;
+    private final JankenManager jankenManager;
+    private final RandomActionManager randomActionManager;
 
     public MascotController(MascotStateMachine fsm,
                             SpeechManager speechManager,
                             MascotView mascotView,
                             Stage stage,
                             ConversationManager conversationManager,
-                            PlayManager playManager) {
+                            PlayManager playManager,
+                            JankenManager jankenManager,
+                            RandomActionManager randomActionManager) {
         this.fsm = fsm;
         this.speechManager = speechManager;
         this.mascotView = mascotView;
         this.stage = stage;
         this.conversationManager = conversationManager;
         this.playManager = playManager;
+        this.jankenManager = jankenManager;
+        this.randomActionManager = randomActionManager;
     }
 
     public void talk() {
@@ -121,7 +135,9 @@ public class MascotController {
                         "つつく",
                         "餌をあげる",
                         "ボール遊び",
-                        "音楽を聴く"
+                        "音楽を聴く",
+                        "動画を見る(Youtube)",
+                        "じゃんけん"
                 );
 
         dialog.initOwner(stage);
@@ -136,6 +152,27 @@ public class MascotController {
         }
 
         String action = result.get();
+        
+        // ========================= 
+        // じゃんけんは専用処理 
+        // ========================= 
+        if (action.equals
+        		("じゃんけん")) { 
+        			playJanken(); 
+        			return; 
+        		} 
+        
+        // ========================= 
+        // 動画を見る 
+        // =========================         
+        if (action.equals("動画を見る(Youtube)")) {
+        	startVideoFlow();
+        	return;
+        }
+        
+        // ========================= 
+        // 通常の遊び 
+        // ========================= 
         
         PlayResult playResult = playManager.react(action);
 
@@ -155,5 +192,146 @@ public class MascotController {
                 );
 
         t.play();
+        
+    }
+    
+    private void playJanken() {
+    	 ChoiceDialog<String> dialog =
+    			 new ChoiceDialog<>(
+    					 "グー",
+    					 "グー",
+    					 "チョキ",
+    					 "パー");
+    	 
+    	 dialog.initOwner(stage);
+    	 
+    	 dialog.setTitle("じゃんけん");
+    	 dialog.setHeaderText("出す手を選んでください");
+    	 
+    	 Optional<String> result = dialog.showAndWait();
+    	 
+    	 if (result.isEmpty()) {
+    		 return;
+    	 }
+    	 
+    	 PlayResult playResult = jankenManager.play(result.get());
+    	 
+    	 fsm.changeState(playResult.getState());
+    	 
+    	 speechManager.chat(mascotView.getSpeechLabel(), 
+    			 			playResult.getMessage());
+    	 
+    	    Timeline t =
+    	            new Timeline(
+    	                    new KeyFrame(
+    	                            Duration.seconds(3),
+    	                            e -> fsm.changeState(
+    	                                    MascotState.NORMAL
+    	                            )
+    	                    )
+    	            );
+
+    	    t.play();
+    	 
+    }
+    
+    private void startVideoFlow() {
+    	
+    	fsm.changeState(MascotState.INPUTTING);
+    	
+    	speechManager.chat(mascotView.getSpeechLabel(), 
+    						"どんな動画を見ますか？"
+    			);
+    	TextField inputField = mascotView.getInputField();
+    	
+    	inputField.clear();
+    	inputField.setVisible(true);
+    	inputField.requestFocus();
+    }
+    
+    public void initVideoInputHandler() {
+    	
+    	TextField inputField = mascotView.getInputField();
+    	
+    	inputField.setOnAction(event -> {
+    		
+    		String query = inputField.getText();
+    		
+    		inputField.clear();
+    		inputField.setVisible(false);
+    		
+    		handleVideoSearch(query);
+    	});
+    }
+    
+    private void handleVideoSearch(String query) {
+    	
+    	if (query == null || query.isBlank()) {
+    		speechManager.chat(mascotView.getSpeechLabel(), 
+    							"検索するキーワードを入力してください");
+    		
+    		fsm.changeState(MascotState.NORMAL);
+    		return;
+    	}
+    	fsm.changeState(MascotState.SEARCHING);
+    	
+    	speechManager.chat(mascotView.getSpeechLabel(), 
+    						"Youtubeで探しますね！");
+    	
+    	Timeline timeline = 
+    			new Timeline(
+    					new KeyFrame(
+    							Duration.seconds(1),
+    							event -> {
+    								
+    								openYoutube(query);
+    								
+    								fsm.changeState(MascotState.NORMAL);
+    							}
+    						)
+    					);
+    	timeline.play();
+    }
+    
+    
+    private void openYoutube(String query) {
+    	
+    	try {
+    		String url = 
+    				"https://www.youtube.com/results?search_query=" +
+    			            URLEncoder.encode(query, StandardCharsets.UTF_8);
+    		
+    		Desktop.getDesktop().browse(new URI(url));
+    		
+    	} catch (Exception e){
+    		e.printStackTrace();
+    	}
+    }
+    
+    public void randomAction() {
+    	
+    	System.out.println("Random Action!");
+    	
+    	if (fsm.getState() != MascotState.NORMAL) {
+    	    return;
+    	}
+    	
+    	RandomAction action = randomActionManager.getRandomAction();
+    	
+    	fsm.changeState(action.getState());
+    	
+    	speechManager.chat(
+    			mascotView.getSpeechLabel(),
+    			action.getMessage());
+    	
+    	Timeline timeline =
+    		    new Timeline(
+    		        new KeyFrame(
+    		            Duration.seconds(3),
+    		            e -> fsm.changeState(MascotState.NORMAL)
+    		        )
+    		    );
+
+    		timeline.play();
     }
 }
