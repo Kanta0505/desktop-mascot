@@ -46,6 +46,8 @@ public class MascotStateMachine {
             case THINKING -> view.setThinkingFace();
             case SAD -> view.setSadFace();
             case SEARCHING -> view.setSearchingFace();
+            case TEACH -> view.setTeachFace();
+            case COOLDOWN -> view.setCooldownFace();
         }
     }
     

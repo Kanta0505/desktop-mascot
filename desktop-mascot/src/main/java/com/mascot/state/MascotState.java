@@ -8,6 +8,8 @@ public enum MascotState {
 	INPUTTING,
 	THINKING,
 	SAD,
-	SEARCHING
+	SEARCHING,
+	TEACH,
+	COOLDOWN
 	
 }

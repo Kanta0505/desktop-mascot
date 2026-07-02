@@ -1,8 +1,11 @@
 package com.mascot.manager;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.model.ConversationResult;
 import com.mascot.state.MascotState;
 
+@Service
 public class ConversationManager {
     
     public ConversationResult generateResponse(String input) {

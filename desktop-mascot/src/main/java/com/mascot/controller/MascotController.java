@@ -1,7 +1,5 @@
 package com.mascot.controller;
 
-import java.awt.Desktop;
-import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -12,14 +10,19 @@ import com.mascot.manager.PlayManager;
 import com.mascot.manager.RandomActionManager;
 import com.mascot.manager.SpeechManager;
 import com.mascot.model.ConversationResult;
+import com.mascot.model.InformationResult;
 import com.mascot.model.PlayResult;
 import com.mascot.model.RandomAction;
+import com.mascot.service.BrowserService;
+import com.mascot.service.InformationService;
+import com.mascot.service.WeatherService;
 import com.mascot.state.MascotState;
 import com.mascot.state.MascotStateMachine;
 import com.mascot.view.MascotView;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
@@ -36,6 +39,9 @@ public class MascotController {
     private final PlayManager playManager;
     private final JankenManager jankenManager;
     private final RandomActionManager randomActionManager;
+    private final InformationService informationService;
+    private final BrowserService browserService;
+    private final WeatherService weatherService;
 
     public MascotController(MascotStateMachine fsm,
                             SpeechManager speechManager,
@@ -44,7 +50,11 @@ public class MascotController {
                             ConversationManager conversationManager,
                             PlayManager playManager,
                             JankenManager jankenManager,
-                            RandomActionManager randomActionManager) {
+                            RandomActionManager randomActionManager,
+                            InformationService informationService,
+                            BrowserService browserService,
+                            WeatherService weatherService) {
+    	
         this.fsm = fsm;
         this.speechManager = speechManager;
         this.mascotView = mascotView;
@@ -53,6 +63,25 @@ public class MascotController {
         this.playManager = playManager;
         this.jankenManager = jankenManager;
         this.randomActionManager = randomActionManager;
+        this.informationService = informationService;
+        this.browserService = browserService;
+        this.weatherService = weatherService;
+    }
+    
+    public void init() {
+    	
+    	mascotView.getWeatherButton().setOnAction(e -> {
+    		startWeatherFlow();
+    	});
+    	
+    	mascotView.getCityField().setOnAction(e -> {
+    		
+    		String city = mascotView.getCityField().getText();
+    		
+    		mascotView.getCityField().clear();
+    		mascotView.getCityField().setVisible(false);
+    		handleWeather(city);
+    	});
     }
 
     public void talk() {
@@ -141,7 +170,6 @@ public class MascotController {
                 );
 
         dialog.initOwner(stage);
-
         dialog.setTitle("遊ぶ");
         dialog.setHeaderText("何をしますか？");
 
@@ -176,22 +204,7 @@ public class MascotController {
         
         PlayResult playResult = playManager.react(action);
 
-        fsm.changeState(
-                playResult.getState()
-        );
-        
-        speechManager.chat(mascotView.getSpeechLabel(), 
-        					playResult.getMessage());
-
-        Timeline t =
-                new Timeline(
-                        new KeyFrame(
-                                Duration.seconds(3),
-                                e -> fsm.changeState(MascotState.NORMAL)
-                        )
-                );
-
-        t.play();
+       showResult(playResult.getMessage(), playResult.getState());
         
     }
     
@@ -204,7 +217,6 @@ public class MascotController {
     					 "パー");
     	 
     	 dialog.initOwner(stage);
-    	 
     	 dialog.setTitle("じゃんけん");
     	 dialog.setHeaderText("出す手を選んでください");
     	 
@@ -216,25 +228,51 @@ public class MascotController {
     	 
     	 PlayResult playResult = jankenManager.play(result.get());
     	 
-    	 fsm.changeState(playResult.getState());
-    	 
-    	 speechManager.chat(mascotView.getSpeechLabel(), 
-    			 			playResult.getMessage());
-    	 
-    	    Timeline t =
-    	            new Timeline(
-    	                    new KeyFrame(
-    	                            Duration.seconds(3),
-    	                            e -> fsm.changeState(
-    	                                    MascotState.NORMAL
-    	                            )
-    	                    )
-    	            );
-
-    	    t.play();
+    	 showResult(
+    		        playResult.getMessage(),
+    		        playResult.getState());
     	 
     }
     
+    public void information() {
+    	
+    	ChoiceDialog<String> dialog =
+                new ChoiceDialog<>(
+                		"今日の一言",
+                		"今日の一言",
+                        "天気",
+                        "ニュース",
+                        "RSS",
+                        "Google検索"
+                );
+    
+    	dialog.initOwner(stage);
+        dialog.setTitle("情報");
+        dialog.setHeaderText("何を調べますか？");
+
+        Optional<String> result = dialog.showAndWait();
+
+        if (result.isEmpty()) {
+            return;
+        }
+
+        String action = result.get();
+        
+        if (action.equals("天気")) {
+    		
+        	startWeatherFlow();
+        	
+        	return;
+        	}
+    	
+    	InformationResult informationResult =
+    	        informationService.getInformation(action);
+    	
+    	showResult(informationResult.getMessage(), 
+    				informationResult.getState());
+        
+    }
+  
     private void startVideoFlow() {
     	
     	fsm.changeState(MascotState.INPUTTING);
@@ -301,7 +339,7 @@ public class MascotController {
     				"https://www.youtube.com/results?search_query=" +
     			            URLEncoder.encode(query, StandardCharsets.UTF_8);
     		
-    		Desktop.getDesktop().browse(new URI(url));
+    		browserService.openBrowser(url);
     		
     	} catch (Exception e){
     		e.printStackTrace();
@@ -317,21 +355,108 @@ public class MascotController {
     	}
     	
     	RandomAction action = randomActionManager.getRandomAction();
-    	
-    	fsm.changeState(action.getState());
-    	
-    	speechManager.chat(
-    			mascotView.getSpeechLabel(),
-    			action.getMessage());
-    	
-    	Timeline timeline =
-    		    new Timeline(
-    		        new KeyFrame(
-    		            Duration.seconds(3),
-    		            e -> fsm.changeState(MascotState.NORMAL)
-    		        )
-    		    );
 
-    		timeline.play();
+    	showResult(
+    	        action.getMessage(),
+    	        action.getState());
     }
+    
+    private void showResult(String message, MascotState state) {
+
+        fsm.changeState(state);
+
+        speechManager.chat(mascotView.getSpeechLabel(), message);
+
+        Timeline timeline = new Timeline(
+            new KeyFrame(Duration.seconds(3), e -> {
+
+                fsm.changeState(MascotState.COOLDOWN);
+
+                Timeline cooldown = new Timeline(
+                    new KeyFrame(Duration.seconds(1), ev -> {
+                        fsm.changeState(MascotState.NORMAL);
+                    })
+                );
+                cooldown.play();
+            })
+        );
+
+        timeline.play();
+    }
+    
+    private void startWeatherFlow() {
+
+        fsm.changeState(MascotState.INPUTTING);
+
+        TextField cityField = mascotView.getCityField();
+        Button submitButton = mascotView.getCitySubmitButton();
+
+        cityField.clear();
+        cityField.setVisible(true);
+
+        submitButton.setVisible(true); // ←これが抜けてる
+
+        cityField.requestFocus();
+
+        speechManager.chat(
+            mascotView.getSpeechLabel(),
+            "都市名を入力してください"
+        );
+    }
+    
+    public void initWeatherInputHandler() {
+
+        TextField cityField = mascotView.getCityField();
+        Button submitButton = mascotView.getCitySubmitButton();
+
+        Runnable submitAction = () -> {
+        	
+        	System.out.println("CLICKED");
+
+            String city = cityField.getText();
+
+            cityField.clear();
+            cityField.setVisible(false);
+            submitButton.setVisible(false);
+
+            handleWeather(city);
+        };
+
+        // Enterキー
+        cityField.setOnAction(e -> submitAction.run());
+
+        // ボタン
+        submitButton.setOnAction(e -> submitAction.run());
+    }
+    
+    private void handleWeather(String city) {
+
+        if (city == null || city.isBlank()) {
+            speechManager.chat(
+                mascotView.getSpeechLabel(),
+                "都市名が入力されていません"
+            );
+            System.out.println("handleWeather called: " + city);
+            return;
+        }
+
+        fsm.changeState(MascotState.THINKING);
+
+        Timeline t = new Timeline(
+            new KeyFrame(Duration.seconds(1), e -> {
+
+                String result = weatherService.getWeather(city);
+
+                speechManager.chat(
+                    mascotView.getSpeechLabel(),
+                    result
+                );
+
+                fsm.changeState(MascotState.NORMAL);
+            })
+        );
+
+        t.play();
+    }
+    
 }

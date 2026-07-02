@@ -3,9 +3,12 @@ package com.mascot.manager;
 import java.util.List;
 import java.util.Random;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.model.RandomAction;
 import com.mascot.state.MascotState;
 
+@Service
 public class RandomActionManager {
 
     private final List<RandomAction> actions = List.of(

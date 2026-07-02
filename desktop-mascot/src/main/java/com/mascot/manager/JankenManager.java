@@ -2,9 +2,12 @@ package com.mascot.manager;
 
 import java.util.Random;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.state.MascotState;
 import com.mascot.model.PlayResult;
 
+@Service
 public class JankenManager {
 	
 	private final Random random = new Random();

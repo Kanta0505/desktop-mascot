@@ -13,6 +13,9 @@ import javafx.util.Duration;
 
 import java.util.Random;
 
+import org.springframework.boot.SpringApplication;
+import org.springframework.context.ConfigurableApplicationContext;
+
 import com.mascot.controller.MascotController;
 import com.mascot.manager.ConversationManager;
 import com.mascot.manager.JankenManager;
@@ -20,6 +23,12 @@ import com.mascot.manager.MovementManager;
 import com.mascot.manager.PlayManager;
 import com.mascot.manager.RandomActionManager;
 import com.mascot.manager.SpeechManager;
+import com.mascot.service.BrowserService;
+import com.mascot.service.DailyMessageService;
+import com.mascot.service.InformationService;
+import com.mascot.service.WeatherService;
+// import com.mascot.repository.DailyMessageRepository;
+// import com.mascot.repository.TodayMessageRepository;
 import com.mascot.state.MascotState;
 import com.mascot.state.MascotStateMachine;
 import com.mascot.view.MascotView;
@@ -29,19 +38,56 @@ import javafx.animation.Timeline;
 
 public class MainApp extends Application {
 
-    private final SpeechManager speechManager = new SpeechManager();
-    private final MovementManager movementManager = new MovementManager();
-    private final ConversationManager conversationManager = new ConversationManager();
-    private final PlayManager playManager = new PlayManager();
-    private final JankenManager jankenManager = new JankenManager();
-    private final RandomActionManager randomActionManager = new RandomActionManager();
+    private SpeechManager speechManager;
+    private MovementManager movementManager;
+    private ConversationManager conversationManager;
+    private PlayManager playManager;
+    private JankenManager jankenManager;
+    private RandomActionManager randomActionManager;
+    
+    private InformationService informationService;
+    private BrowserService browserService;
+    private WeatherService weatherService;
+    
+    /*
+    private final InformationManager informationManager = new InformationManager(
+    				todayMessageRepository, dailyMessageRepository);
+    				*/
+    
     private final Random random = new Random();
+    
+    private ConfigurableApplicationContext context;
     
     private static final int RANDOM_ACTION_MIN = 30;
     private static final int RANDOM_ACTION_MAX = 60;
     
+    public static void main(String[] args) {
+        launch(args);
+    }
+    
+    @Override
+    public void init() {
+    	context = SpringApplication.run(MascotApplication.class, new String[] {});
+    	
+    	speechManager = context.getBean(SpeechManager.class);
+    	movementManager = context.getBean(MovementManager.class);
+    	conversationManager = context.getBean(ConversationManager.class);
+    	playManager = context.getBean(PlayManager.class);
+    	jankenManager = context.getBean(JankenManager.class);
+    	randomActionManager = context.getBean(RandomActionManager.class);
+    	informationService = context.getBean(InformationService.class);
+    	browserService = context.getBean(BrowserService.class);
+    	weatherService = context.getBean(WeatherService.class);
+    }
+    
     @Override
     public void start(Stage stage) {
+    	
+    	DailyMessageService dailyMessageService = 
+    			context.getBean(DailyMessageService.class);
+    	
+    	InformationService informationManager = 
+    			context.getBean(InformationService.class);
 
         MascotView mascotView = new MascotView();
         MascotStateMachine fsm =
@@ -50,11 +96,16 @@ public class MainApp extends Application {
         MascotController controller =
                 new MascotController(fsm, speechManager, 
                 		mascotView, stage, conversationManager, 
-                		playManager, jankenManager, randomActionManager);
+                		playManager, jankenManager, 
+                		randomActionManager, informationManager,
+                		browserService, weatherService);
 
         ImageView imageView = mascotView.getImageView();
         Pane root = mascotView.getRoot();
         controller.initVideoInputHandler();
+        controller.initWeatherInputHandler();
+        
+        browserService.setHostServices(getHostServices());
 
         // =========================
         // Movement（全部委譲）
@@ -135,6 +186,7 @@ public class MainApp extends Application {
         MenuItem talkItem = new MenuItem("話す");
         MenuItem chatItem = new MenuItem("会話する");
         MenuItem playItem = new MenuItem("遊ぶ");
+        MenuItem informationItem = new MenuItem("情報");
         MenuItem exitItem = new MenuItem("終了");
 
         contextMenu.getItems().addAll(
@@ -142,6 +194,7 @@ public class MainApp extends Application {
                 talkItem,
                 chatItem,
                 playItem,
+                informationItem,
                 exitItem
         );
         
@@ -167,6 +220,8 @@ public class MainApp extends Application {
         exitItem.setOnAction(event -> stage.close());
 
         talkItem.setOnAction(event -> controller.talk());
+        
+        informationItem.setOnAction(event -> controller.information());
 
         imageView.setOnContextMenuRequested(event ->
                 contextMenu.show(imageView,
@@ -185,10 +240,6 @@ public class MainApp extends Application {
         stage.initStyle(StageStyle.TRANSPARENT);
         stage.setAlwaysOnTop(true);
         stage.show();
-    }
-
-    public static void main(String[] args) {
-        launch(args);
     }
     
     private void scheduleRandomAction(
@@ -222,5 +273,13 @@ public class MainApp extends Application {
 
         timeline.setCycleCount(1);
         timeline.play();
+    }
+    
+    @Override
+    public void stop() {
+    	
+    	if(context != null) {
+    		context.close();
+    	}
     }
 }

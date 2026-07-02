@@ -3,6 +3,8 @@ package com.mascot.manager;
 import java.util.List;
 import java.util.Random;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.state.MascotState;
 import com.mascot.time.TimePeriod;
 
@@ -11,6 +13,7 @@ import javafx.animation.Timeline;
 import javafx.scene.control.Label;
 import javafx.util.Duration;
 
+@Service
 public class SpeechManager {
 	
 		private final List<String> normalMessages = List.of(
@@ -109,13 +112,12 @@ public class SpeechManager {
 		return startMessages.get(random.nextInt(startMessages.size()));
 	}
 	
-	private void showMessage(
+	public void showMessage(
 			Label speechLabel, 
 			String message) {
 		
 		speechLabel.setText(message);
 		speechLabel.setVisible(true);
-
 	
 		Timeline hideTimeline =
 				new Timeline(

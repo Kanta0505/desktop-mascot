@@ -11,8 +11,11 @@ import javafx.util.Duration;
 
 import java.util.Random;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.state.MascotState;
 
+@Service
 public class MovementManager {
 
     private Stage stage;

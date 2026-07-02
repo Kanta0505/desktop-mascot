@@ -3,9 +3,12 @@ package com.mascot.manager;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.springframework.stereotype.Service;
+
 import com.mascot.model.PlayResult;
 import com.mascot.state.MascotState;
 
+@Service
 public class PlayManager {
 	
 	private final Map<String, PlayResult> reactions = new HashMap<>();
