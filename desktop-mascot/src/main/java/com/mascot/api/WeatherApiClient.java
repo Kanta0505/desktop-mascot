@@ -56,7 +56,7 @@ public class WeatherApiClient {
 		return new WeatherInfo(temperature, weatherCode);
 		
 		} catch (Exception e) {
-			throw new RuntimeException("天気情報の取得に失敗しました。");
+			throw new RuntimeException("天気情報の取得に失敗しました。", e);
 		}
 		
 	}

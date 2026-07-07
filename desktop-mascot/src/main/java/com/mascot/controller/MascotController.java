@@ -2,26 +2,36 @@ package com.mascot.controller;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 
+import com.mascot.api.NewsApiClient;
 import com.mascot.manager.ConversationManager;
 import com.mascot.manager.JankenManager;
 import com.mascot.manager.PlayManager;
 import com.mascot.manager.RandomActionManager;
+import com.mascot.manager.RssFeedManager;
 import com.mascot.manager.SpeechManager;
 import com.mascot.model.ConversationResult;
 import com.mascot.model.InformationResult;
+import com.mascot.model.NewsArticle;
 import com.mascot.model.PlayResult;
 import com.mascot.model.RandomAction;
+import com.mascot.model.RssFeed;
+import com.mascot.model.SearchMode;
 import com.mascot.service.BrowserService;
 import com.mascot.service.InformationService;
+import com.mascot.service.NewsService;
+import com.mascot.service.RssService;
 import com.mascot.service.WeatherService;
 import com.mascot.state.MascotState;
 import com.mascot.state.MascotStateMachine;
+import com.mascot.ui.NewsDialog;
 import com.mascot.view.MascotView;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.HostServices;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.TextField;
@@ -39,9 +49,20 @@ public class MascotController {
     private final PlayManager playManager;
     private final JankenManager jankenManager;
     private final RandomActionManager randomActionManager;
+    private final RssFeedManager rssFeedManager;
+    
     private final InformationService informationService;
     private final BrowserService browserService;
     private final WeatherService weatherService;
+    private final NewsService newsService;
+    private final NewsApiClient newsApiClient;
+    private final HostServices hostServices;
+    private final RssService rssService;
+    
+    private SearchMode searchMode = SearchMode.NONE;
+    
+	private static final String NHK_RSS =
+		    "https://www3.nhk.or.jp/rss/news/cat0.xml";
 
     public MascotController(MascotStateMachine fsm,
                             SpeechManager speechManager,
@@ -51,9 +72,15 @@ public class MascotController {
                             PlayManager playManager,
                             JankenManager jankenManager,
                             RandomActionManager randomActionManager,
+                            RssFeedManager rssFeedManager,
                             InformationService informationService,
                             BrowserService browserService,
-                            WeatherService weatherService) {
+                            WeatherService weatherService,
+                            NewsService newsService,
+                            NewsApiClient newsApiClient,
+                            HostServices hostServices,
+                            RssService rssService,
+                            SearchMode searchMode) {
     	
         this.fsm = fsm;
         this.speechManager = speechManager;
@@ -63,9 +90,17 @@ public class MascotController {
         this.playManager = playManager;
         this.jankenManager = jankenManager;
         this.randomActionManager = randomActionManager;
+        this.rssFeedManager = rssFeedManager;
+        
         this.informationService = informationService;
         this.browserService = browserService;
         this.weatherService = weatherService;
+        this.newsService = newsService;
+        this.newsApiClient = newsApiClient;
+        this.hostServices = hostServices;
+        this.rssService = rssService;
+        
+        this.searchMode = searchMode;
     }
     
     public void init() {
@@ -264,6 +299,78 @@ public class MascotController {
         	
         	return;
         	}
+        
+        if (action.equals("ニュース")) {
+        	
+        	showNews(newsService.getNews());
+        	/*
+        	List<NewsArticle> news = newsService.getNews();
+        	
+        	for (NewsArticle article : news) {
+        	    System.out.println(article.getTitle());
+        	    System.out.println(article.getSource());
+        	    System.out.println(article.getPublishedAt());
+        	    System.out.println(article.getUrl());
+        	    System.out.println("-------------------------");
+        	}
+        	
+        	NewsDialog newsDialog = new NewsDialog(hostServices, browserService);
+        	newsDialog.show(news);
+        	*/
+            return;
+            
+        }
+        
+        // ========================= 
+        // RSS
+        // =========================         
+        if (action.equals("RSS")) {
+        	
+        	List<RssFeed> feeds = rssFeedManager.getFeeds();
+        	
+        	ChoiceDialog<RssFeed> rssDialog = 
+        			new ChoiceDialog<>(
+        					feeds.get(0),
+        					feeds
+        					);
+        	
+            rssDialog.initOwner(stage);
+            rssDialog.setTitle("RSS");
+            rssDialog.setHeaderText("RSSフィードを選択してください");
+
+            Optional<RssFeed> rssResult = rssDialog.showAndWait();
+
+            if (rssResult.isEmpty()) {
+                return;
+            }
+            
+        	RssFeed feed = rssResult.get();
+        	
+        	showNews(rssService.getNews(feed.getUrl()));
+        	
+        	//showNews(rssService.getNews(NHK_RSS));
+        	
+        	/*
+        	List<NewsArticle> articles =
+        		    rssService.getNews(NHK_RSS);
+        	
+        	NewsDialog newsDialog =
+        			new NewsDialog(hostServices, browserService);
+        	
+        	newsDialog.show(articles);
+        	*/
+        	//startRssFlow();
+        	
+        	return;
+        }
+        
+        // ========================= 
+        // Google検索
+        // =========================         
+        if (action.equals("Google検索")) {
+        	startGoogleSearchFlow();
+        	return;
+        }
     	
     	InformationResult informationResult =
     	        informationService.getInformation(action);
@@ -272,22 +379,49 @@ public class MascotController {
     				informationResult.getState());
         
     }
-  
-    private void startVideoFlow() {
-    	
-    	fsm.changeState(MascotState.INPUTTING);
-    	
-    	speechManager.chat(mascotView.getSpeechLabel(), 
-    						"どんな動画を見ますか？"
-    			);
-    	TextField inputField = mascotView.getInputField();
-    	
-    	inputField.clear();
-    	inputField.setVisible(true);
-    	inputField.requestFocus();
+    
+    private void startSearchFlow(SearchMode mode, String message) {
+
+        searchMode = mode;
+
+        fsm.changeState(MascotState.INPUTTING);
+
+        speechManager.chat(
+            mascotView.getSpeechLabel(),
+            message
+        );
+
+        TextField inputField = mascotView.getInputField();
+
+        inputField.clear();
+        inputField.setVisible(true);
+        inputField.requestFocus();
     }
     
-    public void initVideoInputHandler() {
+    private void startRssFlow() {
+    	
+    	startSearchFlow(
+    		SearchMode.RSS,
+    		"RSSのURLを入力してください。");
+    }
+  
+    private void startGoogleSearchFlow() {
+
+        startSearchFlow(
+            SearchMode.GOOGLE,
+            "何を検索しますか？"
+        );
+    }
+    
+    private void startVideoFlow() {
+
+        startSearchFlow(
+            SearchMode.YOUTUBE,
+            "どんな動画を見ますか？"
+        );
+    }
+    
+    public void initInputHandler() {
     	
     	TextField inputField = mascotView.getInputField();
     	
@@ -298,8 +432,35 @@ public class MascotController {
     		inputField.clear();
     		inputField.setVisible(false);
     		
-    		handleVideoSearch(query);
+    		switch (searchMode) {
+    		
+    		case YOUTUBE:
+    			handleVideoSearch(query);
+    			break;
+    		
+    		case GOOGLE:
+    			handleGoogleSearch(query);
+    			break;
+    			
+    		case RSS:
+    			handleRssSearch(query);
+    			break;
+    			
+    		default:
+    			break;
+    		}
+    		
+    		searchMode = SearchMode.NONE;
+    		
+    		//handleVideoSearch(query);
     	});
+    }
+    
+    private void showNews(List<NewsArticle> articles) {
+    	
+    	NewsDialog newsDialog = new NewsDialog(hostServices, browserService);
+    	
+    	newsDialog.show(articles);
     }
     
     private void handleVideoSearch(String query) {
@@ -331,6 +492,42 @@ public class MascotController {
     	timeline.play();
     }
     
+    private void handleGoogleSearch(String query) {
+
+        if (query == null || query.isBlank()) {
+            speechManager.chat(
+                mascotView.getSpeechLabel(),
+                "検索するキーワードを入力してください");
+            return;
+        }
+
+        fsm.changeState(MascotState.SEARCHING);
+
+        speechManager.chat(
+            mascotView.getSpeechLabel(),
+            "Googleで検索しますね！");
+
+        Timeline timeline =
+            new Timeline(
+                new KeyFrame(Duration.seconds(1), e -> {
+
+                    openGoogleSearch(query);
+
+                    fsm.changeState(MascotState.NORMAL);
+                }));
+
+        timeline.play();
+    }
+    
+    private void handleRssSearch(String url) {
+    	
+    	List<NewsArticle> news = rssService.getNews(url);
+    	
+    	NewsDialog dialog = new NewsDialog(hostServices, browserService);
+    	
+    	dialog.show(news);
+    }
+    
     
     private void openYoutube(String query) {
     	
@@ -344,6 +541,19 @@ public class MascotController {
     	} catch (Exception e){
     		e.printStackTrace();
     	}
+    }
+    
+    private void openGoogleSearch(String query) {
+        try {
+            String url =
+                "https://www.google.com/search?q=" +
+                URLEncoder.encode(query, StandardCharsets.UTF_8);
+
+            browserService.openBrowser(url);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
     
     public void randomAction() {

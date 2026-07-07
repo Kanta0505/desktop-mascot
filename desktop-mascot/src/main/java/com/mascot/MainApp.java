@@ -1,6 +1,7 @@
 package com.mascot;
 
 import javafx.application.Application;
+import javafx.application.HostServices;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
@@ -16,16 +17,21 @@ import java.util.Random;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import com.mascot.api.NewsApiClient;
 import com.mascot.controller.MascotController;
 import com.mascot.manager.ConversationManager;
 import com.mascot.manager.JankenManager;
 import com.mascot.manager.MovementManager;
 import com.mascot.manager.PlayManager;
 import com.mascot.manager.RandomActionManager;
+import com.mascot.manager.RssFeedManager;
 import com.mascot.manager.SpeechManager;
+import com.mascot.model.SearchMode;
 import com.mascot.service.BrowserService;
 import com.mascot.service.DailyMessageService;
 import com.mascot.service.InformationService;
+import com.mascot.service.NewsService;
+import com.mascot.service.RssService;
 import com.mascot.service.WeatherService;
 // import com.mascot.repository.DailyMessageRepository;
 // import com.mascot.repository.TodayMessageRepository;
@@ -44,10 +50,17 @@ public class MainApp extends Application {
     private PlayManager playManager;
     private JankenManager jankenManager;
     private RandomActionManager randomActionManager;
+    private RssFeedManager rssFeedManager;
     
     private InformationService informationService;
     private BrowserService browserService;
     private WeatherService weatherService;
+    private NewsService newsService; 
+    private RssService rssService;
+    
+    private NewsApiClient newsApiClient;
+    
+    private SearchMode searchMode;
     
     /*
     private final InformationManager informationManager = new InformationManager(
@@ -75,9 +88,14 @@ public class MainApp extends Application {
     	playManager = context.getBean(PlayManager.class);
     	jankenManager = context.getBean(JankenManager.class);
     	randomActionManager = context.getBean(RandomActionManager.class);
+    	rssFeedManager = context.getBean(RssFeedManager.class);
+    	
     	informationService = context.getBean(InformationService.class);
     	browserService = context.getBean(BrowserService.class);
     	weatherService = context.getBean(WeatherService.class);
+    	newsService = context.getBean(NewsService.class);
+    	rssService = context.getBean(RssService.class);
+    	newsApiClient = context.getBean(NewsApiClient.class);
     }
     
     @Override
@@ -86,26 +104,30 @@ public class MainApp extends Application {
     	DailyMessageService dailyMessageService = 
     			context.getBean(DailyMessageService.class);
     	
-    	InformationService informationManager = 
+    	InformationService informationService = 
     			context.getBean(InformationService.class);
 
         MascotView mascotView = new MascotView();
         MascotStateMachine fsm =
                 new MascotStateMachine(mascotView, movementManager);
+        
+        HostServices hostServices = getHostServices();
+
+        browserService.setHostServices(hostServices);
 
         MascotController controller =
                 new MascotController(fsm, speechManager, 
                 		mascotView, stage, conversationManager, 
                 		playManager, jankenManager, 
-                		randomActionManager, informationManager,
-                		browserService, weatherService);
+                		randomActionManager, rssFeedManager, informationService,
+                		browserService, weatherService,
+                		newsService, newsApiClient, hostServices,
+                		rssService, searchMode);
 
         ImageView imageView = mascotView.getImageView();
         Pane root = mascotView.getRoot();
-        controller.initVideoInputHandler();
+        controller.initInputHandler();
         controller.initWeatherInputHandler();
-        
-        browserService.setHostServices(getHostServices());
 
         // =========================
         // Movement（全部委譲）
